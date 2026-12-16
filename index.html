@@ -34,6 +34,7 @@
     .btn-teal { background: #0f766e; color: #fff; border: none; font-weight: 600; cursor: pointer; padding: 12px; }
     .btn-green { background: #15803d; color: #fff; border: none; font-weight: 600; cursor: pointer; padding: 11px; margin-top: 10px; }
     .btn-amber { background: #b45309; color: #fff; border: none; font-weight: 600; cursor: pointer; padding: 11px; margin-top: 10px; }
+    .btn-outline { background: #f8fafc; color: #1e3a8a; border: 1px solid #cbd5e1; font-weight: 600; cursor: pointer; padding: 9px; margin-top: 12px; font-size: 0.84rem; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
 
     .table-wrap { overflow-x: auto; margin-top: 12px; }
@@ -45,6 +46,11 @@
     .tag-ot { background: #fef3c7; color: #92400e; padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; font-weight: 600; }
     .section-box { border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin-top: 14px; }
     .section-title { font-weight: 700; color: #1e3a8a; font-size: 0.95rem; margin-bottom: 8px; }
+    .sub-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+    .sub-tab-btn { flex: 1; padding: 7px; font-size: 0.8rem; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; border-radius: 6px; cursor: pointer; font-weight: 600; }
+    .sub-tab-btn.active { background: #1e3a8a; color: #fff; border-color: #1e3a8a; }
+    .row-2col { display: flex; gap: 8px; }
+    .row-2col > div { flex: 1; }
   </style>
 </head>
 <body>
@@ -88,6 +94,28 @@
       <button class="btn-primary" id="btnMasuk" onclick="kirimAbsen('MASUK')" disabled>Absen Masuk</button>
       <button class="btn-teal" id="btnPulang" onclick="kirimAbsen('PULANG')" disabled>Absen Pulang</button>
     </div>
+
+    <!-- FITUR USER UBAH PIN SENDIRI -->
+    <button type="button" class="btn-outline" onclick="toggleChangePinBox()">Ganti PIN Saya</button>
+    <div id="changePinBox" class="section-box" style="display:none; background:#f8fafc;">
+      <div class="section-title">Ubah PIN Pribadi Staf</div>
+      <div style="font-size:0.78rem; color:#64748b; margin-bottom:6px;">
+        Mengubah PIN untuk akun: <strong id="pinTargetName">-</strong>
+      </div>
+      <label>PIN Lama</label>
+      <input type="password" id="oldPinInput" inputmode="numeric" placeholder="Masukkan PIN saat ini">
+      <div class="row-2col">
+        <div>
+          <label>PIN Baru (4–6 Digit)</label>
+          <input type="password" id="newPinInput" inputmode="numeric" maxlength="6" placeholder="PIN baru">
+        </div>
+        <div>
+          <label>Ulangi PIN Baru</label>
+          <input type="password" id="confirmPinInput" inputmode="numeric" maxlength="6" placeholder="Konfirmasi PIN">
+        </div>
+      </div>
+      <button type="button" class="btn-primary" id="btnSavePin" style="margin-top:12px;" onclick="simpanPinBaruUser()">Simpan PIN Baru</button>
+    </div>
   </div>
 
   <!-- ==================== VIEW 2: PANEL ADMIN ==================== -->
@@ -104,6 +132,7 @@
     <div id="adminContentBox" style="display:none;">
       <div class="badge ok" id="adminWelcome"></div>
 
+      <!-- 1. REGISTRASI WAJAH -->
       <div class="section-box">
         <div class="section-title">1. Daftarkan Wajah Staf Baru / Perbarui</div>
         <label>Pilih Staf yang Didaftarkan</label>
@@ -112,8 +141,90 @@
         <button class="btn-amber" id="btnSimpanWajah" onclick="daftarkanWajah()">Rekam & Simpan Wajah Staf</button>
       </div>
 
+      <!-- 2. KELOLA DATA STAF (TAMBAH & EDIT) -->
       <div class="section-box">
-        <div class="section-title">2. Dashboard Performa, Lembur & Kehadiran</div>
+        <div class="section-title">2. Kelola Data Staf (Tambah & Edit)</div>
+        <div class="sub-tabs">
+          <button type="button" class="sub-tab-btn active" id="subTabEditBtn" onclick="switchSubTabStaff('edit')">Edit Data Staf</button>
+          <button type="button" class="sub-tab-btn" id="subTabAddBtn" onclick="switchSubTabStaff('add')">+ Tambah Staf Baru</button>
+        </div>
+
+        <!-- SUB-PANEL EDIT STAF -->
+        <div id="panelEditStaff">
+          <label>Pilih Staf untuk Diedit</label>
+          <select id="editStafSelect" onchange="isiFormEditStaf()"></select>
+
+          <label>Nama Lengkap & Gelar</label>
+          <input type="text" id="editNamaInput" placeholder="Nama lengkap staf">
+
+          <div class="row-2col">
+            <div>
+              <label>Lokasi / Unit Default</label>
+              <select id="editUnitSelect"></select>
+            </div>
+            <div>
+              <label>Status Keaktifan</label>
+              <select id="editStatusSelect">
+                <option value="Aktif">Aktif</option>
+                <option value="Nonaktif">Nonaktif</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="row-2col">
+            <div>
+              <label>Hak Akses (Role)</label>
+              <select id="editRoleSelect">
+                <option value="Staf">Staf</option>
+                <option value="Admin">Admin</option>
+              </select>
+            </div>
+            <div>
+              <label>Reset PIN (Opsional)</label>
+              <input type="text" id="editResetPinInput" inputmode="numeric" maxlength="6" placeholder="Kosongkan jika tetap">
+            </div>
+          </div>
+
+          <button type="button" class="btn-primary" id="btnUpdateStaf" style="margin-top:12px;" onclick="simpanEditStaf()">Simpan Perubahan Staf</button>
+        </div>
+
+        <!-- SUB-PANEL TAMBAH STAF BARU -->
+        <div id="panelAddStaff" style="display:none;">
+          <div class="row-2col">
+            <div>
+              <label>ID Staf</label>
+              <input type="text" id="addIdInput" placeholder="Contoh: STF-018">
+            </div>
+            <div>
+              <label>PIN Awal (4–6 Digit)</label>
+              <input type="text" id="addPinInput" inputmode="numeric" maxlength="6" placeholder="Contoh: 583920">
+            </div>
+          </div>
+
+          <label>Nama Lengkap & Gelar</label>
+          <input type="text" id="addNamaInput" placeholder="Contoh: Siti Aminah, S.Pd">
+
+          <div class="row-2col">
+            <div>
+              <label>Lokasi / Unit Default</label>
+              <select id="addUnitSelect"></select>
+            </div>
+            <div>
+              <label>Hak Akses (Role)</label>
+              <select id="addRoleSelect">
+                <option value="Staf">Staf</option>
+                <option value="Admin">Admin</option>
+              </select>
+            </div>
+          </div>
+
+          <button type="button" class="btn-teal" id="btnTambahStaf" style="margin-top:12px;" onclick="simpanStafBaru()">Tambahkan Staf Baru</button>
+        </div>
+      </div>
+
+      <!-- 3. DASHBOARD PERFORMA & EKSPOR -->
+      <div class="section-box">
+        <div class="section-title">3. Dashboard Performa, Lembur & Kehadiran</div>
         <label>Pilih Bulan Rekap</label>
         <div style="display:flex; gap:8px;">
           <input type="month" id="bulanFilter">
@@ -165,7 +276,9 @@
   const MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.14/model";
 
   let masterUnits = [];
+  let masterShifts = [];
   let masterStaffs = [];
+  let adminAllStaffs = [];
   let currentCoords = null;
   let currentDistance = 99999;
 
@@ -174,7 +287,7 @@
   let faceValid = false;
   let loggedAdmin = null;
   let activeStream = null;
-  let currentDashboardData = null; // Menyimpan data untuk diekspor ke Excel
+  let currentDashboardData = null;
 
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js");
@@ -187,16 +300,20 @@
     mulaiKamera();
     pantauGPS();
     muatModelWajah();
+    await muatDataAwalServer();
+  }
 
+  async function muatDataAwalServer() {
     try {
       const res = await fetch(API_URL, { method: "GET", redirect: "follow" });
       const data = await res.json();
       if (data.status !== "success") throw new Error(data.message);
 
       masterUnits = data.units || [];
+      masterShifts = data.shifts || [];
       masterStaffs = data.staffs || [];
 
-      renderDropdowns(data.shifts || []);
+      renderDropdowns();
       onStafChange();
     } catch (e) {
       document.getElementById("gpsStatus").className = "badge err";
@@ -204,7 +321,10 @@
     }
   }
 
-  function renderDropdowns(shifts) {
+  function renderDropdowns() {
+    const prevStaf = document.getElementById("stafSelect").value;
+    const prevAdmin = document.getElementById("adminSelect").value;
+
     const stafSel = document.getElementById("stafSelect");
     const enrollSel = document.getElementById("enrollStafSelect");
     const adminSel = document.getElementById("adminSelect");
@@ -219,19 +339,27 @@
       }
     });
 
-    const unitSel = document.getElementById("unitSelect");
-    unitSel.innerHTML = "";
-    masterUnits.forEach(u => {
-      unitSel.innerHTML += `<option value="${u.Kode_Unit}">${u.Nama_Unit}</option>`;
+    if (prevStaf && masterStaffs.some(s => s.id === prevStaf)) stafSel.value = prevStaf;
+    if (prevAdmin && masterStaffs.some(s => s.id === prevAdmin)) adminSel.value = prevAdmin;
+
+    const unitSelectors = ["unitSelect", "editUnitSelect", "addUnitSelect"];
+    unitSelectors.forEach(selId => {
+      const el = document.getElementById(selId);
+      if (!el) return;
+      el.innerHTML = "";
+      masterUnits.forEach(u => {
+        el.innerHTML += `<option value="${u.Kode_Unit}">${u.Nama_Unit}</option>`;
+      });
     });
 
     const shiftSel = document.getElementById("shiftSelect");
     shiftSel.innerHTML = "";
-    shifts.forEach(s => {
+    masterShifts.forEach(s => {
       shiftSel.innerHTML += `<option value="${s.Kode_Shift}">${s.Nama_Shift} (${s.Jam_Masuk} - ${s.Jam_Pulang})</option>`;
     });
   }
 
+  // ==================== KAMERA & AI ====================
   async function mulaiKamera() {
     const video = document.getElementById("video");
     const btnCam = document.getElementById("btnStartCam");
@@ -244,10 +372,7 @@
     }
 
     try {
-      if (activeStream) {
-        activeStream.getTracks().forEach(track => track.stop());
-      }
-
+      if (activeStream) activeStream.getTracks().forEach(track => track.stop());
       try {
         activeStream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: { ideal: "user" }, width: { ideal: 640 }, height: { ideal: 480 } },
@@ -259,13 +384,8 @@
 
       video.srcObject = activeStream;
       btnCam.style.display = "none";
-
       video.onloadedmetadata = async () => {
-        try {
-          await video.play();
-        } catch (playErr) {
-          btnCam.style.display = "block";
-        }
+        try { await video.play(); } catch (e) { btnCam.style.display = "block"; }
       };
     } catch (err) {
       btnCam.style.display = "block";
@@ -277,9 +397,7 @@
   function paksaPlayVideo() {
     const video = document.getElementById("video");
     if (video.srcObject && video.paused) {
-      video.play().then(() => {
-        document.getElementById("btnStartCam").style.display = "none";
-      }).catch(() => {});
+      video.play().then(() => { document.getElementById("btnStartCam").style.display = "none"; }).catch(() => {});
     }
   }
 
@@ -373,8 +491,9 @@
     faceValid = false;
     const selectedId = document.getElementById("stafSelect").value;
     const staff = masterStaffs.find(s => s.id === selectedId);
-    if (staff && staff.unit) {
-      document.getElementById("unitSelect").value = staff.unit;
+    if (staff) {
+      if (staff.unit) document.getElementById("unitSelect").value = staff.unit;
+      document.getElementById("pinTargetName").innerText = `${staff.nama} (${staff.id})`;
     }
     cekValidasiSemua();
   }
@@ -470,12 +589,69 @@
     }
   }
 
+  // ==================== FITUR USER EDIT PIN SENDIRI ====================
+  function toggleChangePinBox() {
+    const box = document.getElementById("changePinBox");
+    box.style.display = box.style.display === "none" ? "block" : "none";
+  }
+
+  async function simpanPinBaruUser() {
+    const idStaf = document.getElementById("stafSelect").value;
+    const oldPin = document.getElementById("oldPinInput").value.trim();
+    const newPin = document.getElementById("newPinInput").value.trim();
+    const confirmPin = document.getElementById("confirmPinInput").value.trim();
+
+    if (!idStaf) return alert("Pilih nama staf terlebih dahulu.");
+    if (!oldPin || !newPin || !confirmPin) return alert("Isi PIN lama dan PIN baru Anda.");
+    if (!/^\d{4,6}$/.test(newPin)) return alert("PIN baru harus terdiri dari 4 hingga 6 digit angka.");
+    if (newPin !== confirmPin) return alert("Konfirmasi PIN baru tidak cocok.");
+
+    const btn = document.getElementById("btnSavePin");
+    btn.disabled = true;
+    btn.innerText = "Menyimpan PIN...";
+
+    try {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        redirect: "follow",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          token: API_TOKEN,
+          action: "CHANGE_PIN",
+          idStaf: idStaf,
+          oldPin: oldPin,
+          newPin: newPin
+        })
+      });
+      const data = await res.json();
+      alert(data.message);
+      if (data.status === "success") {
+        document.getElementById("oldPinInput").value = "";
+        document.getElementById("newPinInput").value = "";
+        document.getElementById("confirmPinInput").value = "";
+        document.getElementById("changePinBox").style.display = "none";
+      }
+    } catch (e) {
+      alert("Gagal memperbarui PIN: " + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.innerText = "Simpan PIN Baru";
+    }
+  }
+
   // ==================== LOGIKA PANEL ADMIN ====================
   function switchTab(tab) {
     document.getElementById("tabAbsenBtn").classList.toggle("active", tab === "absen");
     document.getElementById("tabAdminBtn").classList.toggle("active", tab === "admin");
     document.getElementById("viewAbsen").style.display = tab === "absen" ? "block" : "none";
     document.getElementById("viewAdmin").style.display = tab === "admin" ? "block" : "none";
+  }
+
+  function switchSubTabStaff(mode) {
+    document.getElementById("subTabEditBtn").classList.toggle("active", mode === "edit");
+    document.getElementById("subTabAddBtn").classList.toggle("active", mode === "add");
+    document.getElementById("panelEditStaff").style.display = mode === "edit" ? "block" : "none";
+    document.getElementById("panelAddStaff").style.display = mode === "add" ? "block" : "none";
   }
 
   async function loginAdmin() {
@@ -497,9 +673,172 @@
       document.getElementById("adminLoginBox").style.display = "none";
       document.getElementById("adminContentBox").style.display = "block";
       document.getElementById("adminWelcome").innerText = `Login sebagai Admin: ${data.namaAdmin}`;
+      await muatDaftarSemuaStafAdmin();
       muatDashboard();
     } catch (e) {
       alert("Error login admin: " + e.message);
+    }
+  }
+
+  async function muatDaftarSemuaStafAdmin() {
+    if (!loggedAdmin) return;
+    try {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        redirect: "follow",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          token: API_TOKEN,
+          action: "GET_ALL_STAFFS_ADMIN",
+          idAdmin: loggedAdmin.id,
+          pinAdmin: loggedAdmin.pin
+        })
+      });
+      const data = await res.json();
+      if (data.status !== "success") return;
+
+      adminAllStaffs = data.allStaffs || [];
+      const editSel = document.getElementById("editStafSelect");
+      const prevEditId = editSel.value;
+      editSel.innerHTML = "";
+
+      adminAllStaffs.forEach(s => {
+        const badgeStatus = s.status.toLowerCase() === "aktif" ? "" : " [NONAKTIF]";
+        editSel.innerHTML += `<option value="${s.id}">${s.nama} (${s.id})${badgeStatus}</option>`;
+      });
+
+      if (prevEditId && adminAllStaffs.some(s => s.id === prevEditId)) {
+        editSel.value = prevEditId;
+      }
+      isiFormEditStaf();
+      sarankanIdStafBaru();
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  function sarankanIdStafBaru() {
+    let maxNum = 0;
+    adminAllStaffs.forEach(s => {
+      const match = String(s.id).match(/^STF-(\d+)$/i);
+      if (match) {
+        const num = parseInt(match[1], 10);
+        if (num > maxNum) maxNum = num;
+      }
+    });
+    const nextStr = String(maxNum + 1).padStart(3, "0");
+    document.getElementById("addIdInput").value = `STF-${nextStr}`;
+  }
+
+  function isiFormEditStaf() {
+    const targetId = document.getElementById("editStafSelect").value;
+    const st = adminAllStaffs.find(s => s.id === targetId);
+    if (!st) return;
+
+    document.getElementById("editNamaInput").value = st.nama;
+    document.getElementById("editUnitSelect").value = st.unit;
+    document.getElementById("editStatusSelect").value = st.status.toLowerCase() === "nonaktif" ? "Nonaktif" : "Aktif";
+    document.getElementById("editRoleSelect").value = st.role === "Admin" ? "Admin" : "Staf";
+    document.getElementById("editResetPinInput").value = "";
+  }
+
+  async function simpanStafBaru() {
+    if (!loggedAdmin) return;
+    const newId = document.getElementById("addIdInput").value.trim().toUpperCase();
+    const newNama = document.getElementById("addNamaInput").value.trim();
+    const newPin = document.getElementById("addPinInput").value.trim();
+    const newUnit = document.getElementById("addUnitSelect").value;
+    const newRole = document.getElementById("addRoleSelect").value;
+
+    if (!newId || !newNama || !newPin) return alert("ID Staf, Nama Lengkap, dan PIN Awal wajib diisi.");
+    if (!/^\d{4,6}$/.test(newPin)) return alert("PIN awal harus 4 hingga 6 digit angka.");
+
+    const btn = document.getElementById("btnTambahStaf");
+    btn.disabled = true;
+    btn.innerText = "Menambahkan...";
+
+    try {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        redirect: "follow",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          token: API_TOKEN,
+          action: "ADD_STAFF",
+          idAdmin: loggedAdmin.id,
+          pinAdmin: loggedAdmin.pin,
+          newId,
+          newNama,
+          newPin,
+          newUnit,
+          newRole,
+          newStatus: "Aktif"
+        })
+      });
+      const data = await res.json();
+      alert(data.message);
+      if (data.status === "success") {
+        document.getElementById("addNamaInput").value = "";
+        document.getElementById("addPinInput").value = "";
+        await muatDataAwalServer();
+        await muatDaftarSemuaStafAdmin();
+        muatDashboard();
+      }
+    } catch (e) {
+      alert("Gagal menambahkan staf: " + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.innerText = "Tambahkan Staf Baru";
+    }
+  }
+
+  async function simpanEditStaf() {
+    if (!loggedAdmin) return;
+    const targetId = document.getElementById("editStafSelect").value;
+    const nama = document.getElementById("editNamaInput").value.trim();
+    const unit = document.getElementById("editUnitSelect").value;
+    const status = document.getElementById("editStatusSelect").value;
+    const role = document.getElementById("editRoleSelect").value;
+    const resetPin = document.getElementById("editResetPinInput").value.trim();
+
+    if (!targetId || !nama) return alert("Nama staf tidak boleh kosong.");
+    if (resetPin && !/^\d{4,6}$/.test(resetPin)) return alert("Reset PIN harus 4 hingga 6 digit angka.");
+
+    const btn = document.getElementById("btnUpdateStaf");
+    btn.disabled = true;
+    btn.innerText = "Menyimpan...";
+
+    try {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        redirect: "follow",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          token: API_TOKEN,
+          action: "EDIT_STAFF",
+          idAdmin: loggedAdmin.id,
+          pinAdmin: loggedAdmin.pin,
+          targetId,
+          nama,
+          unit,
+          status,
+          role,
+          resetPin
+        })
+      });
+      const data = await res.json();
+      alert(data.message);
+      if (data.status === "success") {
+        document.getElementById("editResetPinInput").value = "";
+        await muatDataAwalServer();
+        await muatDaftarSemuaStafAdmin();
+        muatDashboard();
+      }
+    } catch (e) {
+      alert("Gagal memperbarui staf: " + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.innerText = "Simpan Perubahan Staf";
     }
   }
 
@@ -546,6 +885,7 @@
         enrollStatus.innerText = data.message;
         const st = masterStaffs.find(s => s.id === targetIdStaf);
         if (st) st.descriptor = descriptorArray;
+        renderDropdowns();
         muatDashboard();
       } else {
         enrollStatus.className = "badge err";
@@ -639,7 +979,6 @@
 
     const { bulan, rekap, logs } = currentDashboardData;
 
-    // Sheet 1: Ringkasan Performa & Lembur untuk Payroll
     const rowsRekap = rekap.map((r, idx) => ({
       "No": idx + 1,
       "ID Staf": r.id,
@@ -655,7 +994,6 @@
       "Konversi Lembur (Jam)": Number((r.totalMenitLembur / 60).toFixed(2))
     }));
 
-    // Sheet 2: Rincian Log Harian Bulan Terpilih
     const rowsDetail = logs.map((l, idx) => ({
       "No": idx + 1,
       "Tanggal": l.Tanggal,
