@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Absensi & Performa Adlina Care</title>
+  <link rel="manifest" href="manifest.json">
+  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.14/dist/face-api.js"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #f1f5f9; margin: 0; padding: 12px; color: #1e293b; }
+    .container { max-width: 520px; margin: auto; background: #fff; padding: 18px; border-radius: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
+    h2 { margin: 0; color: #1e3a8a; font-size: 1.25rem; text-align: center; }
+    .subtitle { text-align: center; font-size: 0.82rem; color: #64748b; margin-bottom: 14px; }
+    
+    .tabs { display: flex; gap: 8px; background: #e2e8f0; padding: 4px; border-radius: 10px; margin-bottom: 16px; }
+    .tab-btn { flex: 1; padding: 9px; border: none; border-radius: 8px; font-weight: 600; font-size: 0.88rem; cursor: pointer; background: transparent; color: #475569; }
+    .tab-btn.active { background: #1e3a8a; color: #fff; }
+
+    label { display: block; font-size: 0.82rem; font-weight: 600; margin: 10px 0 4px; color: #334155; }
+    select, input, button { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 0.92rem; box-sizing: border-box; }
+    
+    .video-wrap { position: relative; margin-top: 10px; border-radius: 12px; overflow: hidden; background: #0f172a; min-height: 240px; display: flex; align-items: center; justify-content: center; }
+    video { width: 100%; display: block; transform: scaleX(-1); }
+    .btn-cam-overlay { position: absolute; z-index: 10; width: auto; padding: 10px 16px; background: #2563eb; color: #fff; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; display: none; }
+    
+    .badge { margin-top: 8px; padding: 9px 12px; border-radius: 8px; font-size: 0.82rem; font-weight: 500; line-height: 1.4; }
+    .info { background: #eff6ff; color: #1e40af; }
+    .ok { background: #dcfce7; color: #166534; }
+    .err { background: #fee2e2; color: #991b1b; }
+
+    .btn-group { display: flex; gap: 10px; margin-top: 14px; }
+    .btn-primary { background: #1e3a8a; color: #fff; border: none; font-weight: 600; cursor: pointer; padding: 12px; }
+    .btn-teal { background: #0f766e; color: #fff; border: none; font-weight: 600; cursor: pointer; padding: 12px; }
+    .btn-amber { background: #b45309; color: #fff; border: none; font-weight: 600; cursor: pointer; padding: 11px; margin-top: 10px; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .table-wrap { overflow-x: auto; margin-top: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+    th { background: #f8fafc; color: #1e3a8a; font-weight: 700; }
+    .tag-ok { background: #dcfce7; color: #166534; padding: 2px 6px; border-radius: 4px; font-size: 0.72rem; font-weight: 600; }
+    .tag-no { background: #fee2e2; color: #991b1b; padding: 2px 6px; border-radius: 4px; font-size: 0.72rem; font-weight: 600; }
+    .section-box { border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin-top: 14px; }
+    .section-title { font-weight: 700; color: #1e3a8a; font-size: 0.95rem; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h2>Adlina Care Daycare</h2>
+  <div class="subtitle">Sistem Presensi Biometrik & Performa Staf</div>
+
+  <div class="tabs">
+    <button class="tab-btn active" id="tabAbsenBtn" onclick="switchTab('absen')">Absensi Staf</button>
+    <button class="tab-btn" id="tabAdminBtn" onclick="switchTab('admin')">Panel Admin</button>
+  </div>
+
+  <!-- KAMERA BERSAMA -->
+  <div id="cameraSection">
+    <div class="badge info" id="aiStatus">Memuat model AI pengenal wajah...</div>
+    <div class="video-wrap" onclick="paksaPlayVideo()">
+      <button type="button" class="btn-cam-overlay" id="btnStartCam" onclick="mulaiKamera()">Nyalakan Kamera</button>
+      <video id="video" autoplay playsinline muted></video>
+    </div>
+    <canvas id="canvas" style="display:none;"></canvas>
+  </div>
+
+  <!-- ==================== VIEW 1: ABSENSI STAF ==================== -->
+  <div id="viewAbsen">
+    <label>Nama Staf</label>
+    <select id="stafSelect" onchange="onStafChange()"></select>
+
+    <label>Lokasi / Unit</label>
+    <select id="unitSelect" onchange="cekValidasiSemua()"></select>
+
+    <label>Pilih Shift</label>
+    <select id="shiftSelect"></select>
+
+    <label>PIN Staf</label>
+    <input type="password" id="pinInput" inputmode="numeric" placeholder="Masukkan PIN Anda">
+
+    <div class="badge info" id="gpsStatus">Mendeteksi koordinat GPS...</div>
+    <div class="badge info" id="faceStatus">Menunggu pemindaian wajah...</div>
+
+    <div class="btn-group">
+      <button class="btn-primary" id="btnMasuk" onclick="kirimAbsen('MASUK')" disabled>Absen Masuk</button>
+      <button class="btn-teal" id="btnPulang" onclick="kirimAbsen('PULANG')" disabled>Absen Pulang</button>
+    </div>
+  </div>
+
+  <!-- ==================== VIEW 2: PANEL ADMIN ==================== -->
+  <div id="viewAdmin" style="display:none;">
+    <div id="adminLoginBox" class="section-box">
+      <div class="section-title">Login Akun Admin</div>
+      <label>Pilih Akun Admin</label>
+      <select id="adminSelect"></select>
+      <label>PIN Admin</label>
+      <input type="password" id="adminPinInput" inputmode="numeric" placeholder="Masukkan PIN Admin">
+      <button class="btn-primary" style="margin-top:12px;" onclick="loginAdmin()">Masuk ke Dashboard</button>
+    </div>
+
+    <div id="adminContentBox" style="display:none;">
+      <div class="badge ok" id="adminWelcome"></div>
+
+      <div class="section-box">
+        <div class="section-title">1. Daftarkan Wajah Staf Baru / Perbarui</div>
+        <label>Pilih Staf yang Didaftarkan</label>
+        <select id="enrollStafSelect"></select>
+        <div class="badge info" id="enrollStatus">Arahkan wajah staf lurus ke kamera di atas lalu tekan tombol simpan.</div>
+        <button class="btn-amber" id="btnSimpanWajah" onclick="daftarkanWajah()">Rekam & Simpan Wajah Staf</button>
+      </div>
+
+      <div class="section-box">
+        <div class="section-title">2. Dashboard Performa & Kehadiran</div>
+        <label>Pilih Bulan Rekap</label>
+        <div style="display:flex; gap:8px;">
+          <input type="month" id="bulanFilter">
+          <button class="btn-primary" style="width:auto; padding:0 16px;" onclick="muatDashboard()">Tampilkan</button>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Nama Staf</th>
+                <th>Wajah</th>
+                <th>Hadir</th>
+                <th>Pulang</th>
+                <th>Telat</th>
+              </tr>
+            </thead>
+            <tbody id="rekapTableBody"></tbody>
+          </table>
+        </div>
+
+        <div class="section-title" style="margin-top:16px;">Log Foto Absensi Terbaru</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Tgl / Jam</th>
+                <th>Nama</th>
+                <th>Status</th>
+                <th>Bukti</th>
+              </tr>
+            </thead>
+            <tbody id="logTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const API_URL = "https://script.google.com/macros/s/AKfycbxyBwnpN_EheKphPbnixwbcqar--SBe7h4j4AXiqivue6oQyDCJiXIwtwBdQfYkgDpH/exec";
+  const API_TOKEN = "DAYCARE_SECURE_2026";
+  const MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.14/model";
+
+  let masterUnits = [];
+  let masterStaffs = [];
+  let currentCoords = null;
+  let currentDistance = 99999;
+
+  let modelsLoaded = false;
+  let gpsValid = false;
+  let faceValid = false;
+  let loggedAdmin = null;
+  let activeStream = null;
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js");
+  }
+
+  const nowInit = new Date();
+  document.getElementById("bulanFilter").value = `${nowInit.getFullYear()}-${String(nowInit.getMonth() + 1).padStart(2, "0")}`;
+
+  async function initApp() {
+    mulaiKamera();
+    pantauGPS();
+    muatModelWajah();
+
+    try {
+      const res = await fetch(API_URL, { method: "GET", redirect: "follow" });
+      const data = await res.json();
+      if (data.status !== "success") throw new Error(data.message);
+
+      masterUnits = data.units || [];
+      masterStaffs = data.staffs || [];
+
+      renderDropdowns(data.shifts || []);
+      onStafChange();
+    } catch (e) {
+      document.getElementById("gpsStatus").className = "badge err";
+      document.getElementById("gpsStatus").innerText = "Gagal memuat data server: " + e.message;
+    }
+  }
+
+  function renderDropdowns(shifts) {
+    const stafSel = document.getElementById("stafSelect");
+    const enrollSel = document.getElementById("enrollStafSelect");
+    const adminSel = document.getElementById("adminSelect");
+    stafSel.innerHTML = ""; enrollSel.innerHTML = ""; adminSel.innerHTML = "";
+
+    masterStaffs.forEach(st => {
+      const labelWajah = st.descriptor ? "✓" : "(Belum Daftar Wajah)";
+      stafSel.innerHTML += `<option value="${st.id}">${st.nama} ${labelWajah}</option>`;
+      enrollSel.innerHTML += `<option value="${st.id}">${st.nama} (${st.id})</option>`;
+      if (String(st.role).toLowerCase() === "admin") {
+        adminSel.innerHTML += `<option value="${st.id}">${st.nama}</option>`;
+      }
+    });
+
+    const unitSel = document.getElementById("unitSelect");
+    unitSel.innerHTML = "";
+    masterUnits.forEach(u => {
+      unitSel.innerHTML += `<option value="${u.Kode_Unit}">${u.Nama_Unit}</option>`;
+    });
+
+    const shiftSel = document.getElementById("shiftSelect");
+    shiftSel.innerHTML = "";
+    shifts.forEach(s => {
+      shiftSel.innerHTML += `<option value="${s.Kode_Shift}">${s.Nama_Shift} (${s.Jam_Masuk} - ${s.Jam_Pulang})</option>`;
+    });
+  }
+
+  async function mulaiKamera() {
+    const video = document.getElementById("video");
+    const btnCam = document.getElementById("btnStartCam");
+    const aiStatus = document.getElementById("aiStatus");
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      aiStatus.className = "badge err";
+      aiStatus.innerText = "Browser tidak mendukung akses kamera langsung.";
+      return;
+    }
+
+    try {
+      // Hentikan stream lama jika ada sebelum meminta ulang
+      if (activeStream) {
+        activeStream.getTracks().forEach(track => track.stop());
+      }
+
+      try {
+        activeStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "user" }, width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false
+        });
+      } catch (innerErr) {
+        // Fallback jika kamera depan spesifik gagal diakses
+        activeStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      }
+
+      video.srcObject = activeStream;
+      btnCam.style.display = "none";
+
+      video.onloadedmetadata = async () => {
+        try {
+          await video.play();
+        } catch (playErr) {
+          btnCam.style.display = "block";
+        }
+      };
+    } catch (err) {
+      btnCam.style.display = "block";
+      aiStatus.className = "badge err";
+      aiStatus.innerText = "Kamera diblokir/gagal (" + err.name + "). Izinkan kamera di pengaturan HP lalu ketuk 'Nyalakan Kamera'.";
+    }
+  }
+
+  function paksaPlayVideo() {
+    const video = document.getElementById("video");
+    if (video.srcObject && video.paused) {
+      video.play().then(() => {
+        document.getElementById("btnStartCam").style.display = "none";
+      }).catch(() => {});
+    }
+  }
+
+  // Aktifkan ulang kamera otomatis jika user kembali dari tab lain / minimize aplikasi
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      const video = document.getElementById("video");
+      if (!video.srcObject || video.srcObject.getVideoTracks().every(t => t.readyState === "ended")) {
+        mulaiKamera();
+      } else if (video.paused) {
+        video.play().catch(() => {});
+      }
+    }
+  });
+
+  async function muatModelWajah() {
+    const aiStatus = document.getElementById("aiStatus");
+    try {
+      await Promise.all([
+        faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+        faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+        faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
+        faceapi.nets.faceExpressionNet.loadFromUri(MODEL_URL)
+      ]);
+      modelsLoaded = true;
+      aiStatus.className = "badge ok";
+      aiStatus.innerText = "AI Pengenal Wajah Siap.";
+      mulaiLoopDeteksiWajah();
+    } catch (e) {
+      aiStatus.className = "badge err";
+      aiStatus.innerText = "Gagal memuat model AI wajah: " + e.message;
+    }
+  }
+
+  function mulaiLoopDeteksiWajah() {
+    const video = document.getElementById("video");
+    const faceStatus = document.getElementById("faceStatus");
+
+    setInterval(async () => {
+      if (!modelsLoaded || video.paused || video.ended || video.readyState < 2) return;
+      if (document.getElementById("viewAbsen").style.display === "none") return;
+
+      const selectedId = document.getElementById("stafSelect").value;
+      const staff = masterStaffs.find(s => s.id === selectedId);
+
+      if (!staff || !staff.descriptor) {
+        faceValid = false;
+        faceStatus.className = "badge err";
+        faceStatus.innerText = "Wajah staf ini belum didaftarkan. Hubungi Admin untuk registrasi wajah.";
+        cekValidasiSemua();
+        return;
+      }
+
+      const detection = await faceapi
+        .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
+        .withFaceLandmarks()
+        .withFaceExpressions()
+        .withFaceDescriptor();
+
+      if (!detection) {
+        faceValid = false;
+        faceStatus.className = "badge info";
+        faceStatus.innerText = "Wajah tidak terdeteksi. Posisikan wajah di tengah kamera.";
+        cekValidasiSemua();
+        return;
+      }
+
+      const storedDescriptor = new Float32Array(staff.descriptor);
+      const distance = faceapi.euclideanDistance(detection.descriptor, storedDescriptor);
+      const isSmiling = (detection.expressions.happy || 0) > 0.6;
+
+      if (distance < 0.46) {
+        if (isSmiling) {
+          faceValid = true;
+          faceStatus.className = "badge ok";
+          faceStatus.innerText = `Wajah Terverifikasi (${staff.nama}) & Senyum Terdeteksi!`;
+        } else {
+          faceValid = false;
+          faceStatus.className = "badge info";
+          faceStatus.innerText = `Wajah cocok (${staff.nama}). Silakan TERSENYUM ke kamera untuk membuka tombol absen.`;
+        }
+      } else {
+        faceValid = false;
+        faceStatus.className = "badge err";
+        faceStatus.innerText = "Wajah TIDAK COCOK dengan akun staf yang dipilih!";
+      }
+      cekValidasiSemua();
+    }, 900);
+  }
+
+  function onStafChange() {
+    faceValid = false;
+    const selectedId = document.getElementById("stafSelect").value;
+    const staff = masterStaffs.find(s => s.id === selectedId);
+    if (staff && staff.unit) {
+      document.getElementById("unitSelect").value = staff.unit;
+    }
+    cekValidasiSemua();
+  }
+
+  function pantauGPS() {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.watchPosition(
+      (pos) => {
+        currentCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        cekValidasiSemua();
+      },
+      (err) => {
+        gpsValid = false;
+        document.getElementById("gpsStatus").className = "badge err";
+        document.getElementById("gpsStatus").innerText = "GPS tidak aktif: " + err.message;
+        cekValidasiSemua();
+      },
+      { enableHighAccuracy: true, maximumAge: 5000 }
+    );
+  }
+
+  function hitungJarakMeter(lat1, lon1, lat2, lon2) {
+    const R = 6371e3;
+    const toRad = x => x * Math.PI / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon/2)**2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function cekValidasiSemua() {
+    const kodeUnit = document.getElementById("unitSelect").value;
+    const unit = masterUnits.find(u => u.Kode_Unit === kodeUnit);
+    const gpsBox = document.getElementById("gpsStatus");
+
+    if (unit && currentCoords) {
+      currentDistance = hitungJarakMeter(currentCoords.lat, currentCoords.lng, Number(unit.Latitude), Number(unit.Longitude));
+      const maxRadius = Number(unit.Radius_Meter);
+      if (currentDistance <= maxRadius) {
+        gpsValid = true;
+        gpsBox.className = "badge ok";
+        gpsBox.innerText = `Lokasi Valid: ${Math.round(currentDistance)}m dari ${unit.Nama_Unit} (maks ${maxRadius}m).`;
+      } else {
+        gpsValid = false;
+        gpsBox.className = "badge err";
+        gpsBox.innerText = `Di luar radius: ${Math.round(currentDistance)}m dari ${unit.Nama_Unit} (maks ${maxRadius}m).`;
+      }
+    }
+
+    const bolehAbsen = gpsValid && faceValid;
+    document.getElementById("btnMasuk").disabled = !bolehAbsen;
+    document.getElementById("btnPulang").disabled = !bolehAbsen;
+  }
+
+  async function kirimAbsen(jenisAbsen) {
+    const pin = document.getElementById("pinInput").value;
+    if (!pin) return alert("Masukkan PIN staf terlebih dahulu.");
+
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    canvas.width = 480;
+    canvas.height = (video.videoHeight / video.videoWidth) * 480 || 360;
+    canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+    const fotoBase64 = canvas.toDataURL("image/jpeg", 0.7);
+
+    document.getElementById("btnMasuk").disabled = true;
+    document.getElementById("btnPulang").disabled = true;
+
+    try {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        redirect: "follow",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          token: API_TOKEN,
+          idStaf: document.getElementById("stafSelect").value,
+          pin: pin,
+          kodeUnit: document.getElementById("unitSelect").value,
+          kodeShift: document.getElementById("shiftSelect").value,
+          jenisAbsen: jenisAbsen,
+          jarakMeter: currentDistance,
+          fotoBase64: fotoBase64
+        })
+      });
+      const hasil = await res.json();
+      alert(hasil.message);
+      document.getElementById("pinInput").value = "";
+      faceValid = false;
+    } catch (e) {
+      alert("Gagal mengirim absen: " + e.message);
+    } finally {
+      cekValidasiSemua();
+    }
+  }
+
+  // ==================== LOGIKA PANEL ADMIN ====================
+  function switchTab(tab) {
+    document.getElementById("tabAbsenBtn").classList.toggle("active", tab === "absen");
+    document.getElementById("tabAdminBtn").classList.toggle("active", tab === "admin");
+    document.getElementById("viewAbsen").style.display = tab === "absen" ? "block" : "none";
+    document.getElementById("viewAdmin").style.display = tab === "admin" ? "block" : "none";
+  }
+
+  async function loginAdmin() {
+    const idAdmin = document.getElementById("adminSelect").value;
+    const pin = document.getElementById("adminPinInput").value;
+    if (!idAdmin || !pin) return alert("Pilih akun Admin dan masukkan PIN.");
+
+    try {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        redirect: "follow",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ token: API_TOKEN, action: "LOGIN_ADMIN", idAdmin, pin })
+      });
+      const data = await res.json();
+      if (data.status !== "success") return alert(data.message);
+
+      loggedAdmin = { id: idAdmin, pin: pin, nama: data.namaAdmin };
+      document.getElementById("adminLoginBox").style.display = "none";
+      document.getElementById("adminContentBox").style.display = "block";
+      document.getElementById("adminWelcome").innerText = `Login sebagai Admin: ${data.namaAdmin}`;
+      muatDashboard();
+    } catch (e) {
+      alert("Error login admin: " + e.message);
+    }
+  }
+
+  async function daftarkanWajah() {
+    if (!modelsLoaded) return alert("Tunggu model AI wajah selesai dimuat.");
+    const video = document.getElementById("video");
+    const enrollStatus = document.getElementById("enrollStatus");
+    const targetIdStaf = document.getElementById("enrollStafSelect").value;
+
+    enrollStatus.className = "badge info";
+    enrollStatus.innerText = "Memindai struktur wajah...";
+
+    const detection = await faceapi
+      .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
+      .withFaceLandmarks()
+      .withFaceDescriptor();
+
+    if (!detection) {
+      enrollStatus.className = "badge err";
+      enrollStatus.innerText = "Wajah tidak terdeteksi! Pastikan pencahayaan terang dan wajah menghadap kamera.";
+      return;
+    }
+
+    const descriptorArray = Array.from(detection.descriptor);
+    document.getElementById("btnSimpanWajah").disabled = true;
+
+    try {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        redirect: "follow",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          token: API_TOKEN,
+          action: "REGISTER_FACE",
+          idAdmin: loggedAdmin.id,
+          pinAdmin: loggedAdmin.pin,
+          targetIdStaf: targetIdStaf,
+          descriptor: descriptorArray
+        })
+      });
+      const data = await res.json();
+      if (data.status === "success") {
+        enrollStatus.className = "badge ok";
+        enrollStatus.innerText = data.message;
+        const st = masterStaffs.find(s => s.id === targetIdStaf);
+        if (st) st.descriptor = descriptorArray;
+        muatDashboard();
+      } else {
+        enrollStatus.className = "badge err";
+        enrollStatus.innerText = data.message;
+      }
+    } catch (e) {
+      enrollStatus.className = "badge err";
+      enrollStatus.innerText = "Gagal menyimpan: " + e.message;
+    } finally {
+      document.getElementById("btnSimpanWajah").disabled = false;
+    }
+  }
+
+  async function muatDashboard() {
+    if (!loggedAdmin) return;
+    const bulan = document.getElementById("bulanFilter").value;
+    const tbody = document.getElementById("rekapTableBody");
+    const logBody = document.getElementById("logTableBody");
+    tbody.innerHTML = "<tr><td colspan='5'>Memuat data performa...</td></tr>";
+
+    try {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        redirect: "follow",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          token: API_TOKEN,
+          action: "GET_DASHBOARD",
+          idAdmin: loggedAdmin.id,
+          pinAdmin: loggedAdmin.pin,
+          bulan: bulan
+        })
+      });
+      const data = await res.json();
+      if (data.status !== "success") return alert(data.message);
+
+      tbody.innerHTML = "";
+      data.rekap.forEach(r => {
+        const badgeWajah = r.wajahTerdaftar 
+          ? `<span class="tag-ok">Terdaftar</span>` 
+          : `<span class="tag-no">Belum</span>`;
+        const infoTelat = r.telatKali > 0 ? `${r.telatKali}x (${r.totalMenitTelat}m)` : "0";
+        tbody.innerHTML += `
+          <tr>
+            <td><strong>${r.nama}</strong><br><small style="color:#64748b">${r.unit}</small></td>
+            <td>${badgeWajah}</td>
+            <td>${r.hadir}</td>
+            <td>${r.pulang}</td>
+            <td>${infoTelat}</td>
+          </tr>
+        `;
+      });
+
+      logBody.innerHTML = "";
+      data.recentLogs.forEach(l => {
+        const ketTelat = Number(l.Telat_Menit) > 0 ? ` <span class="tag-no">+${l.Telat_Menit}m</span>` : "";
+        logBody.innerHTML += `
+          <tr>
+            <td>${l.Tanggal}<br><small>${l.Jam_Aktual}</small></td>
+            <td>${l.Nama_Staf}<br><small>${l.Unit}</small></td>
+            <td><strong>${l.Jenis_Absen}</strong>${ketTelat}</td>
+            <td><a href="${l.Link_Foto}" target="_blank" style="color:#1e3a8a;font-weight:600;">Foto</a></td>
+          </tr>
+        `;
+      });
+    } catch (e) {
+      tbody.innerHTML = `<tr><td colspan='5'>Error: ${e.message}</td></tr>`;
+    }
+  }
+
+  window.addEventListener("load", () => {
+    if (typeof faceapi === "undefined") {
+      const fallbackScript = document.createElement("script");
+      fallbackScript.src = "https://unpkg.com/@vladmandic/face-api@1.7.14/dist/face-api.js";
+      fallbackScript.onload = () => initApp();
+      fallbackScript.onerror = () => {
+        document.getElementById("aiStatus").className = "badge err";
+        document.getElementById("aiStatus").innerText = "Gagal mengunduh pustaka AI wajah. Periksa koneksi internet.";
+      };
+      document.head.appendChild(fallbackScript);
+    } else {
+      initApp();
+    }
+  });
+</script>
+</body>
+</html>
