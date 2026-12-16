@@ -6,9 +6,10 @@
   <title>Absensi & Performa Adlina Care</title>
   <link rel="manifest" href="manifest.json">
   <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.14/dist/face-api.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; background: #f1f5f9; margin: 0; padding: 12px; color: #1e293b; }
-    .container { max-width: 520px; margin: auto; background: #fff; padding: 18px; border-radius: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
+    .container { max-width: 560px; margin: auto; background: #fff; padding: 18px; border-radius: 16px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
     h2 { margin: 0; color: #1e3a8a; font-size: 1.25rem; text-align: center; }
     .subtitle { text-align: center; font-size: 0.82rem; color: #64748b; margin-bottom: 14px; }
     
@@ -31,15 +32,17 @@
     .btn-group { display: flex; gap: 10px; margin-top: 14px; }
     .btn-primary { background: #1e3a8a; color: #fff; border: none; font-weight: 600; cursor: pointer; padding: 12px; }
     .btn-teal { background: #0f766e; color: #fff; border: none; font-weight: 600; cursor: pointer; padding: 12px; }
+    .btn-green { background: #15803d; color: #fff; border: none; font-weight: 600; cursor: pointer; padding: 11px; margin-top: 10px; }
     .btn-amber { background: #b45309; color: #fff; border: none; font-weight: 600; cursor: pointer; padding: 11px; margin-top: 10px; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
 
     .table-wrap { overflow-x: auto; margin-top: 12px; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
     th, td { padding: 8px 6px; border-bottom: 1px solid #e2e8f0; text-align: left; }
-    th { background: #f8fafc; color: #1e3a8a; font-weight: 700; }
-    .tag-ok { background: #dcfce7; color: #166534; padding: 2px 6px; border-radius: 4px; font-size: 0.72rem; font-weight: 600; }
-    .tag-no { background: #fee2e2; color: #991b1b; padding: 2px 6px; border-radius: 4px; font-size: 0.72rem; font-weight: 600; }
+    th { background: #f8fafc; color: #1e3a8a; font-weight: 700; white-space: nowrap; }
+    .tag-ok { background: #dcfce7; color: #166534; padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; font-weight: 600; }
+    .tag-no { background: #fee2e2; color: #991b1b; padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; font-weight: 600; }
+    .tag-ot { background: #fef3c7; color: #92400e; padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; font-weight: 600; }
     .section-box { border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; margin-top: 14px; }
     .section-title { font-weight: 700; color: #1e3a8a; font-size: 0.95rem; margin-bottom: 8px; }
   </style>
@@ -110,12 +113,16 @@
       </div>
 
       <div class="section-box">
-        <div class="section-title">2. Dashboard Performa & Kehadiran</div>
+        <div class="section-title">2. Dashboard Performa, Lembur & Kehadiran</div>
         <label>Pilih Bulan Rekap</label>
         <div style="display:flex; gap:8px;">
           <input type="month" id="bulanFilter">
           <button class="btn-primary" style="width:auto; padding:0 16px;" onclick="muatDashboard()">Tampilkan</button>
         </div>
+
+        <button class="btn-green" id="btnEksporExcel" onclick="eksporLaporanExcel()" disabled>
+          Unduh Laporan Bulanan & Lembur (.xlsx)
+        </button>
 
         <div class="table-wrap">
           <table>
@@ -126,6 +133,7 @@
                 <th>Hadir</th>
                 <th>Pulang</th>
                 <th>Telat</th>
+                <th>Lembur</th>
               </tr>
             </thead>
             <tbody id="rekapTableBody"></tbody>
@@ -166,6 +174,7 @@
   let faceValid = false;
   let loggedAdmin = null;
   let activeStream = null;
+  let currentDashboardData = null; // Menyimpan data untuk diekspor ke Excel
 
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js");
@@ -235,7 +244,6 @@
     }
 
     try {
-      // Hentikan stream lama jika ada sebelum meminta ulang
       if (activeStream) {
         activeStream.getTracks().forEach(track => track.stop());
       }
@@ -246,7 +254,6 @@
           audio: false
         });
       } catch (innerErr) {
-        // Fallback jika kamera depan spesifik gagal diakses
         activeStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
       }
 
@@ -276,7 +283,6 @@
     }
   }
 
-  // Aktifkan ulang kamera otomatis jika user kembali dari tab lain / minimize aplikasi
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       const video = document.getElementById("video");
@@ -558,7 +564,10 @@
     const bulan = document.getElementById("bulanFilter").value;
     const tbody = document.getElementById("rekapTableBody");
     const logBody = document.getElementById("logTableBody");
-    tbody.innerHTML = "<tr><td colspan='5'>Memuat data performa...</td></tr>";
+    const btnEkspor = document.getElementById("btnEksporExcel");
+    
+    tbody.innerHTML = "<tr><td colspan='6'>Memuat data performa & lembur...</td></tr>";
+    btnEkspor.disabled = true;
 
     try {
       const res = await fetch(API_URL, {
@@ -576,12 +585,22 @@
       const data = await res.json();
       if (data.status !== "success") return alert(data.message);
 
+      currentDashboardData = {
+        bulan: bulan,
+        rekap: data.rekap || [],
+        logs: data.allMonthlyLogs || []
+      };
+      btnEkspor.disabled = false;
+
       tbody.innerHTML = "";
       data.rekap.forEach(r => {
         const badgeWajah = r.wajahTerdaftar 
-          ? `<span class="tag-ok">Terdaftar</span>` 
+          ? `<span class="tag-ok">Ada</span>` 
           : `<span class="tag-no">Belum</span>`;
         const infoTelat = r.telatKali > 0 ? `${r.telatKali}x (${r.totalMenitTelat}m)` : "0";
+        const infoLembur = r.totalMenitLembur > 0 
+          ? `<span class="tag-ot">${r.lemburKali}x (${r.totalMenitLembur}m)</span>` 
+          : "0";
         tbody.innerHTML += `
           <tr>
             <td><strong>${r.nama}</strong><br><small style="color:#64748b">${r.unit}</small></td>
@@ -589,25 +608,77 @@
             <td>${r.hadir}</td>
             <td>${r.pulang}</td>
             <td>${infoTelat}</td>
+            <td>${infoLembur}</td>
           </tr>
         `;
       });
 
       logBody.innerHTML = "";
       data.recentLogs.forEach(l => {
-        const ketTelat = Number(l.Telat_Menit) > 0 ? ` <span class="tag-no">+${l.Telat_Menit}m</span>` : "";
+        let ketBadge = "";
+        if (Number(l.Telat_Menit) > 0) ketBadge += ` <span class="tag-no">Telat ${l.Telat_Menit}m</span>`;
+        if (Number(l.Lembur_Menit) > 0) ketBadge += ` <span class="tag-ot">Lembur ${l.Lembur_Menit}m</span>`;
+        
         logBody.innerHTML += `
           <tr>
             <td>${l.Tanggal}<br><small>${l.Jam_Aktual}</small></td>
             <td>${l.Nama_Staf}<br><small>${l.Unit}</small></td>
-            <td><strong>${l.Jenis_Absen}</strong>${ketTelat}</td>
+            <td><strong>${l.Jenis_Absen}</strong>${ketBadge}</td>
             <td><a href="${l.Link_Foto}" target="_blank" style="color:#1e3a8a;font-weight:600;">Foto</a></td>
           </tr>
         `;
       });
     } catch (e) {
-      tbody.innerHTML = `<tr><td colspan='5'>Error: ${e.message}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan='6'>Error: ${e.message}</td></tr>`;
     }
+  }
+
+  function eksporLaporanExcel() {
+    if (!currentDashboardData) return alert("Data laporan belum dimuat.");
+    if (typeof XLSX === "undefined") return alert("Pustaka Excel sedang dimuat, coba sesaat lagi.");
+
+    const { bulan, rekap, logs } = currentDashboardData;
+
+    // Sheet 1: Ringkasan Performa & Lembur untuk Payroll
+    const rowsRekap = rekap.map((r, idx) => ({
+      "No": idx + 1,
+      "ID Staf": r.id,
+      "Nama Staf": r.nama,
+      "Unit Default": r.unit,
+      "Status Wajah": r.wajahTerdaftar ? "Terdaftar" : "Belum",
+      "Total Hadir (Hari)": r.hadir,
+      "Total Pulang (Hari)": r.pulang,
+      "Frekuensi Telat (Kali)": r.telatKali,
+      "Total Telat (Menit)": r.totalMenitTelat,
+      "Frekuensi Lembur (Kali)": r.lemburKali,
+      "Total Lembur (Menit)": r.totalMenitLembur,
+      "Konversi Lembur (Jam)": Number((r.totalMenitLembur / 60).toFixed(2))
+    }));
+
+    // Sheet 2: Rincian Log Harian Bulan Terpilih
+    const rowsDetail = logs.map((l, idx) => ({
+      "No": idx + 1,
+      "Tanggal": l.Tanggal,
+      "ID Staf": l.ID_Staf,
+      "Nama Staf": l.Nama_Staf,
+      "Unit": l.Unit,
+      "Shift": l.Shift,
+      "Jenis Absen": l.Jenis_Absen,
+      "Jam Aktual": l.Jam_Aktual,
+      "Telat (Menit)": Number(l.Telat_Menit) || 0,
+      "Lembur (Menit)": Number(l.Lembur_Menit) || 0,
+      "Jarak GPS (Meter)": Number(l.Jarak_Meter) || 0,
+      "Link Bukti Foto": l.Link_Foto
+    }));
+
+    const wb = XLSX.utils.book_new();
+    const wsRekap = XLSX.utils.json_to_sheet(rowsRekap);
+    const wsDetail = XLSX.utils.json_to_sheet(rowsDetail);
+
+    XLSX.utils.book_append_sheet(wb, wsRekap, "Rekap_Performa_Lembur");
+    XLSX.utils.book_append_sheet(wb, wsDetail, "Log_Detail_Harian");
+
+    XLSX.writeFile(wb, `Laporan_Absensi_AdlinaCare_${bulan}.xlsx`);
   }
 
   window.addEventListener("load", () => {
